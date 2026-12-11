@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -153,11 +154,13 @@ private fun MotionLiteApp() {
                 )
                 Screen.Test -> TestScreen(
                     questionIndex = questionIndex,
-                    onAnswer = { answered += 1 },
+                    onAnswer = { answered = maxOf(answered, questionIndex + 1) },
+                    onNavigate = { questionIndex = it.coerceIn(0, 4) },
                     onNext = {
                         if (questionIndex >= 4) screen = Screen.Result
                         else questionIndex += 1
                     },
+                    onSubmit = { screen = Screen.Result },
                     onExit = { screen = Screen.Instructions }
                 )
                 Screen.Result -> ResultScreen(
@@ -432,56 +435,236 @@ private fun InstructionsScreen(test: TestItem, onBack: () -> Unit, onStart: () -
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TestScreen(questionIndex: Int, onAnswer: () -> Unit, onNext: () -> Unit, onExit: () -> Unit) {
+private fun TestScreen(
+    questionIndex: Int,
+    onAnswer: () -> Unit,
+    onNavigate: (Int) -> Unit,
+    onNext: () -> Unit,
+    onSubmit: () -> Unit,
+    onExit: () -> Unit
+) {
     var selected by remember(questionIndex) { mutableIntStateOf(-1) }
+    var markedForReview by remember(questionIndex) { mutableStateOf(false) }
+    var showSubmitDialog by remember { mutableStateOf(false) }
+    val sectionNames = listOf("Physics A", "Physics B", "Chemistry A", "Chemistry B", "Mathematics")
+    var selectedSection by remember { mutableIntStateOf(0) }
     val options = listOf("Option A", "Option B", "Option C", "Option D")
-    AppScaffold("Question ${questionIndex + 1} / 5", onExit) {
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Timer, contentDescription = null, tint = Moss)
-                Spacer(Modifier.width(8.dp))
-                Text("Preview timer · 00:00", color = Moss, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                StatusPill("Preview")
-            }
-            LinearProgress(questionIndex + 1, 5)
-            Text("Question ${questionIndex + 1}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Text(
-                    "The actual Motion question content will appear here after the test API is connected.",
-                    modifier = Modifier.padding(20.dp),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-            }
-            Text("Choose your answer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            options.forEachIndexed { index, option ->
-                val selectedNow = selected == index
-                val shape by animateDpAsState(if (selectedNow) 24.dp else 16.dp, spring(stiffness = Spring.StiffnessMedium), label = "option-shape")
-                val container by animateColorAsState(if (selectedNow) Sage else MaterialTheme.colorScheme.surfaceContainerLow, label = "option-color")
-                Surface(
-                    onClick = { selected = index; onAnswer() },
-                    shape = RoundedCornerShape(shape),
-                    color = container,
-                    border = androidx.compose.foundation.BorderStroke(if (selectedNow) 1.5.dp else 0.5.dp, if (selectedNow) Moss else MaterialTheme.colorScheme.outlineVariant)
+    val paletteScroll = rememberScrollState()
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(('A' + index).toString(), color = Moss, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(14.dp))
-                        Text(option, modifier = Modifier.weight(1f))
-                        if (selectedNow) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Moss)
+                    androidx.compose.material3.IconButton(onClick = onExit) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Exit preview")
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("PRACTICE SESSION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
+                        Text("Preview mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = { showSubmitDialog = true },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) { Text("Finish") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    sectionNames.forEachIndexed { index, name ->
+                        val active = selectedSection == index
+                        Surface(
+                            onClick = { selectedSection = index },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) Moss else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = if (active) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                name,
+                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(paletteScroll).padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    repeat(5) { index ->
+                        val isCurrent = index == questionIndex
+                        val isAnswered = index < questionIndex
+                        Surface(
+                            onClick = { onNavigate(index) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = when {
+                                isCurrent -> Moss
+                                isAnswered -> Sage
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            border = if (isCurrent) androidx.compose.foundation.BorderStroke(2.dp, MossDark) else null
+                        ) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    "${index + 1}",
+                                    color = when {
+                                        isCurrent -> Color.White
+                                        isAnswered -> MossDark
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+            }
+        },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { onNavigate((questionIndex - 1).coerceAtLeast(0)) },
+                            enabled = questionIndex > 0,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text("Previous") }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { markedForReview = !markedForReview },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text(if (markedForReview) "Marked ✓" else "Mark for review") }
+                    }
+                    Button(
+                        onClick = onNext,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Moss)
+                    ) {
+                        Text(if (questionIndex == 4) "Save & finish preview" else "Save & next", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onNext, enabled = selected >= 0, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(containerColor = Moss)) {
-                Text(if (questionIndex == 4) "Submit preview" else "Save & next")
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 18.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Question ${questionIndex + 1} of 5", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Single correct answer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    StatusPill(if (markedForReview) "Review" else "Practice")
+                }
+                Spacer(Modifier.height(12.dp))
+                LinearProgress(questionIndex + 1, 5)
+            }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("QUESTION", style = MaterialTheme.typography.labelSmall, color = Moss, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(
+                            "The actual Motion question content will appear here after the exam API is connected.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            lineHeight = 27.sp
+                        )
+                    }
+                }
+            }
+            item {
+                Text("Select one option", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            items(options.size) { index ->
+                val selectedNow = selected == index
+                val shape by animateDpAsState(if (selectedNow) 20.dp else 16.dp, spring(stiffness = Spring.StiffnessMedium), label = "answer-shape")
+                val container by animateColorAsState(
+                    if (selectedNow) Sage else MaterialTheme.colorScheme.surfaceContainerLow,
+                    label = "answer-container"
+                )
+                Surface(
+                    onClick = { selected = index; onAnswer() },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(shape),
+                    color = container,
+                    border = androidx.compose.foundation.BorderStroke(
+                        if (selectedNow) 1.6.dp else 1.dp,
+                        if (selectedNow) Moss else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(if (selectedNow) Moss else MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(('A' + index).toString(), color = if (selectedNow) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(optionLabel(index), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        if (selectedNow) Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = Moss)
+                    }
+                }
+            }
+            item {
+                Text(
+                    "This is a visual preview. Answers, section changes and submission are not yet connected to Motion's live exam service.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
+
+    if (showSubmitDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSubmitDialog = false },
+            title = { Text("Finish practice preview?") },
+            text = { Text("This will end the local preview. It will not submit anything to Motion.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showSubmitDialog = false; onSubmit() }) {
+                    Text("Finish preview")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showSubmitDialog = false }) {
+                    Text("Continue")
+                }
+            }
+        )
+    }
 }
+
+private fun optionLabel(index: Int): String = "Sample answer option ${('A' + index)}"
 
 @Composable
 private fun LinearProgress(current: Int, total: Int) {
