@@ -47,6 +47,7 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/motion-release.jks"
           test -s "$RUNNER_TEMP/motion-release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/motion-release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' && github.event_name != 'pull_request' }}
