@@ -1,4 +1,4 @@
-package in.motionlite.ui.theme
+package `in`.motionlite.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
