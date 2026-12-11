@@ -33,10 +33,18 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Build APK
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
+            gradle --parallel --build-cache :app:assembleRelease
+          else
+            echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+            gradle --parallel --build-cache :app:assembleDebug
+          fi
 
       - name: Upload debug APK
+        if: ${{ env.BUILD_VARIANT == 'debug' }}
         uses: actions/upload-artifact@v4
         with:
           name: motion-lite-debug-apk
@@ -53,7 +61,7 @@ jobs:
 
       - name: Build signed release APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' && github.event_name != 'pull_request' }}
-        run: gradle --no-daemon :app:assembleRelease
+        run: gradle --parallel --build-cache :app:assembleRelease
 
       - name: Upload signed release APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' && github.event_name != 'pull_request' }}
