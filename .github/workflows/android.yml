@@ -10,6 +10,12 @@ on:
 permissions:
   contents: write
 
+# Keep only the newest build for a branch; each repository commit should not
+# leave several obsolete Gradle jobs compiling in parallel.
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
